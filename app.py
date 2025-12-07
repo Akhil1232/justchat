@@ -9,6 +9,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 from datetime import datetime
 import json
+from preprocess_whatsapp import WhatsAppPreprocessor
 
 # Page configuration
 st.set_page_config(
@@ -334,7 +335,15 @@ with st.sidebar:
                 progress_bar.progress(5)
                 
                 # Save uploaded file temporarily
-                temp_file_path = f"temp_{uploaded_file.name}"
+                from pathlib import Path
+
+                from pathlib import Path
+
+                safe_temp_dir = Path.home() / "justchat_temp"
+                safe_temp_dir.mkdir(exist_ok=True)
+
+                temp_file_path = safe_temp_dir / uploaded_file.name  # ✅ full file path
+
                 with open(temp_file_path, "wb") as f:
                     f.write(uploaded_file.getbuffer())
                 
@@ -344,6 +353,45 @@ with st.sidebar:
                 # Process WhatsApp data
                 processor = WhatsAppProcessor()
                 df = processor.load_file(temp_file_path)
+                preproc = WhatsAppPreprocessor(enable_lang_detect=True, merge_short_msgs=True)
+                df = preproc.preprocess_dataframe(df)
+                # 🧹 Advanced WhatsApp message cleanup
+                import re
+
+                # Define unwanted patterns to drop
+                unwanted_patterns = [
+                    r'^\[Media',                  # [Media omitted], [Media/No Text]
+                    r'^\[Sticker',                # Stickers
+                    r'^\[Photo',                  # Photos
+                    r'^Messages and calls are end-to-end encrypted',  # system message
+                    r'.*joined using invite link.*',  # joined messages
+                    r'.*left.*',                  # left group
+                    r'^This message was deleted', # deleted messages
+                    r'^You deleted this message', # self-deleted messages
+                    r'^Missed voice call',        # missed calls
+                    r'^Missed video call',        # missed calls
+                    r'^\s*$',                     # empty rows
+                ]
+
+                # Combine into one regex
+                unwanted_regex = re.compile('|'.join(unwanted_patterns), re.IGNORECASE)
+
+                # Remove rows matching unwanted patterns
+                before = len(df)
+                df = df[~df["Message_Content"].astype(str).str.match(unwanted_regex, na=False)]
+                after = len(df)
+
+                print(f"🧹 Cleaned WhatsApp data: removed {before - after} unwanted messages, kept {after}")
+
+                if "Language" in df.columns:
+                    lang_counts = df["Language"].value_counts().to_dict()
+                    print(f"🌐 Detected Languages: {lang_counts}")
+
+                    st.info("🌐 **Language Detection Summary**")
+                    st.write(pd.DataFrame({
+                        "Language": list(lang_counts.keys()),
+                        "Message Count": list(lang_counts.values())
+                    }))
                 
                 st.session_state.whatsapp_data = df
                 st.session_state.processor = processor
@@ -353,6 +401,9 @@ with st.sidebar:
                 
                 # Get analytics
                 st.session_state.analytics = processor.get_analytics_summary()
+                # ✅ Add language distribution to analytics
+                if "Language" in df.columns:
+                    st.session_state.analytics["language_distribution"] = df["Language"].value_counts().to_dict()
 
                 # ✅ SAVE ANALYTICS TO FILE
                 analytics_file = os.path.join(Config.CHROMA_DB_PATH, 'analytics.json')
@@ -517,36 +568,36 @@ else:
         
         # Suggested questions
         # Suggested questions
-        if not st.session_state.chat_history:
-            with st.expander("💡 Suggested Questions", expanded=True):
-                try:
-                    suggested = st.session_state.rag_agent.get_suggested_questions(
-                        st.session_state.analytics
-                    )
-                    cols = st.columns(2)
-                    for i, question in enumerate(suggested):
-                        with cols[i % 2]:
-                            if st.button(question, key=f"suggested_{i}"):
-                                # Add to chat
-                                st.session_state.chat_history.append({
-                                    'role': 'user',
-                                    'content': question
-                                })
+        # if not st.session_state.chat_history:
+        #     with st.expander("💡 Suggested Questions", expanded=True):
+        #         try:
+        #             suggested = st.session_state.rag_agent.get_suggested_questions(
+        #                 st.session_state.analytics
+        #             )
+        #             cols = st.columns(2)
+        #             for i, question in enumerate(suggested):
+        #                 with cols[i % 2]:
+        #                     if st.button(question, key=f"suggested_{i}"):
+        #                         # Add to chat
+        #                         st.session_state.chat_history.append({
+        #                             'role': 'user',
+        #                             'content': question
+        #                         })
                                 
-                                # Generate answer
-                                with st.spinner("Analyzing..."):
-                                    result = st.session_state.rag_agent.generate_answer(question)
+        #                         # Generate answer
+        #                         with st.spinner("Analyzing..."):
+        #                             result = st.session_state.rag_agent.generate_answer(question)
                                     
-                                    st.session_state.chat_history.append({
-                                        'role': 'assistant',
-                                        'content': result['answer'],
-                                        'sources': result['sources'],
-                                        'metadata': result.get('metadata', {})
-                                    })
+        #                             st.session_state.chat_history.append({
+        #                                 'role': 'assistant',
+        #                                 'content': result['answer'],
+        #                                 'sources': result['sources'],
+        #                                 'metadata': result.get('metadata', {})
+        #                             })
                                 
-                                st.rerun()
-                except Exception as e:
-                    st.info("💡 Try asking questions like:\n- What were the main topics discussed?\n- Who were the most active participants?\n- Show me recent conversations")
+        #                         st.rerun()
+        #         except Exception as e:
+        #             st.info("💡 Try asking questions like:\n- What were the main topics discussed?\n- Who were the most active participants?\n- Show me recent conversations")
         
         # Display chat history
         chat_container = st.container()

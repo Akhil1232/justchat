@@ -87,12 +87,14 @@ class Config:
     LLM_TEMPERATURE = float(os.getenv('LLM_TEMPERATURE', '0.3'))
     
     # Vector Store Settings
-    CHROMA_DB_PATH = os.getenv('CHROMA_DB_PATH', './chroma_db')
+    from pathlib import Path
+    CHROMA_DB_PATH = os.path.expanduser(os.getenv('CHROMA_DB_PATH', str(Path.home() / "justchat_chroma")))
     COLLECTION_NAME = os.getenv('COLLECTION_NAME', 'whatsapp_chats')
     
     # Cache Settings
     ENABLE_CACHING = os.getenv('ENABLE_CACHING', 'true').lower() == 'true'
-    CACHE_DIR = os.getenv('CACHE_DIR', './cache')
+    from pathlib import Path
+    CACHE_DIR = os.path.expanduser(os.getenv('CACHE_DIR', str(Path.home() / "justchat_cache")))
     
     # ✅ IMPROVED CHUNKING SETTINGS
     CONVERSATION_TIME_GAP = 60  # Base time gap in minutes

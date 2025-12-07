@@ -17,3 +17,4 @@ plotly
 langchain-chroma
 rank_bm25
 sentence-transformers
+langdetect

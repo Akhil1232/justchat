@@ -7,6 +7,7 @@ import hashlib
 from config import Config
 
 
+
 class WhatsAppProcessor:
     """
     Production-ready WhatsApp chat processor with:
@@ -57,6 +58,12 @@ class WhatsAppProcessor:
         
         # Sort by datetime
         self.data = self.data.sort_values('Date_Time').reset_index(drop=True)
+        # 🚫 Remove media-only placeholder messages
+        before = len(self.data)
+        self.data = self.data[~self.data['Message_Content'].astype(str).str.match(r'^\[Media|^\[Encrypted|^\[Media/No Text\]')]
+        after = len(self.data)
+        print(f"🧹 Removed {before - after} media placeholder messages")
+
         
         # Extract metadata
         self._extract_metadata()

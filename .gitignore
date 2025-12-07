@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+_pycache_/
+*.py[cod]
+*$py.class
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+
+# Environment
+.env
+.venv
+venv/
+ENV/
+
+# Streamlit secrets
+.streamlit/secrets.toml
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Cache and logs
+*.log
+*.cache
+cache.py
+
+# Database files (if any)
+*.db
+*.sqlite
+*.sqlite3
+
+# macOS
+__MACOSX/

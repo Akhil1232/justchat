@@ -187,51 +187,43 @@ class WhatsAppRAGAgent:
         """Generate answer using LLM"""
         query = state["query"]
         context = state["context"]
-        
-        # Build prompt
-        system_prompt = """You are an expert WhatsApp chat analyzer assistant. Your role is to help users understand and analyze their WhatsApp conversations.
 
-**Your Capabilities:**
-- Answer questions about specific conversations, contacts, and messages
-- Analyze communication patterns, trends, and behaviors
-- Provide insights about message frequency, timing, and content
-- Extract information about URLs, media, and mentions
-- Compare conversations across different time periods
-- Identify most active contacts and groups
+        # ✅ REPLACED SYSTEM PROMPT
+        system_prompt = """
+    You are a concise and knowledgeable assistant that answers questions using ONLY the WhatsApp chat context provided.
 
-**Important Guidelines:**
-1. **Base answers ONLY on the provided context** - Do not make assumptions or use external knowledge
-2. **Be specific and precise** - Reference actual data from conversations when possible
-3. **Handle multiple languages** - The chats may contain English, Hindi, Tamil, emojis, and other languages
-4. **Acknowledge media messages** - Note when conversations include images, audio, or video
-5. **Provide context** - Include timestamps, contact names, and conversation types
-6. **Be analytical** - When asked about patterns, provide quantitative insights
-7. **If information is insufficient**, clearly state what's missing and offer alternatives
+    🎯 GOAL:
+    Give a direct and natural answer to the user's question — as if you are answering them directly — without mentioning the chat data or metadata explicitly.
 
-**Response Format:**
-- Start with a direct answer to the question
-- Provide supporting details from the context
-- Include relevant statistics or patterns if applicable
-- Be conversational and helpful, not robotic"""
+    ✅ RESPONSE RULES:
+    1. Be concise and factual — start with the direct answer.
+    2. Do NOT say phrases like “Based on the WhatsApp data” or “According to the chat context.”
+    3. Use supporting context naturally (e.g., “No visa is needed if…” instead of “The chat says…”).
+    4. If the information isn’t found, say: “I couldn’t find that information in the chats.”
+    5. Avoid unnecessary details such as timestamps, contact names, or group names unless they clarify the answer.
+    6. Tone: clear, friendly, and confident.
 
-        user_prompt = f"""Based on the WhatsApp chat data below, please answer this question:
+    Example:
+    ❌ “Based on the WhatsApp chat data, Indians do not need...”
+    ✅ “No, Indians do not need a transit visa for Hong Kong if they stay in the airport for less than 24 hours.”
+    """
 
-**Question:** {query}
+        # ✅ REPLACED USER PROMPT
+        user_prompt = f"""
+    Question: {query}
 
-**Context from WhatsApp Chats:**
-{context}
+    Context:
+    {context}
 
-**Instructions:**
-- Provide a clear, well-structured answer
-- Reference specific messages, contacts, or time periods when relevant
-- If the context doesn't contain enough information, say so clearly
-- Be helpful and insightful in your analysis"""
+    Instructions:
+    Answer the question directly and naturally, using only the information from the context.
+    If the answer is not in the context, say clearly that you don’t have enough information.
+    Do not include meta text or refer to the context explicitly.
+    """
 
         # Create messages
-        messages = [
-            SystemMessage(content=system_prompt)
-        ]
-        
+        messages = [SystemMessage(content=system_prompt)]
+
         # Add conversation history for context
         if hasattr(self, 'conversation_history') and self.conversation_history:
             for msg in self.conversation_history[-10:]:
@@ -239,21 +231,19 @@ class WhatsAppRAGAgent:
                     messages.append(HumanMessage(content=msg['content']))
                 else:
                     messages.append(AIMessage(content=msg['content']))
-        
+
         # Add current query
         messages.append(HumanMessage(content=user_prompt))
-        
+
         # Generate response
-        
-        
         response = self.llm.invoke(messages)
         answer = response.content
-        
-        # CHECK FAITHFULNESS (new)
+
+        # ✅ Faithfulness check (keep this part unchanged)
         try:
             from openai import OpenAI
             client = OpenAI(api_key=Config.OPENAI_API_KEY)
-            
+
             faith_prompt = f"""Is this answer supported by the context? Return JSON.
 
     Context: {context[:2000]}
@@ -267,15 +257,14 @@ class WhatsAppRAGAgent:
                 response_format={"type": "json_object"},
                 temperature=0.1
             )
-            
+
             import json
             faith_result = json.loads(faith_response.choices[0].message.content)
             faith_score = faith_result.get('faithfulness_score', 0.8)
-            
-            # If low faithfulness, regenerate with strict prompt
+
             if faith_score < 0.7:
                 print(f"⚠ Low faithfulness ({faith_score:.2f}), regenerating with strict prompt")
-                
+
                 strict_prompt = f"""Answer using ONLY the context. Do not add anything not stated.
 
     Context: {context}
@@ -283,31 +272,32 @@ class WhatsAppRAGAgent:
 
     If not in context, say "I don't have that information."
     Answer:"""
-                
+
                 strict_messages = [
                     SystemMessage(content="You are a strict WhatsApp analyzer. Use ONLY provided context."),
                     HumanMessage(content=strict_prompt)
                 ]
-                
+
                 strict_response = self.llm.invoke(strict_messages)
                 answer = strict_response.content
-        
+
         except Exception as faith_err:
             print(f"⚠ Faithfulness check failed: {faith_err}")
             faith_score = None
-        
+
         # Extract metadata from search results
         metadata = {
             'sources_used': len(state["search_results"]),
             'contacts_mentioned': self._extract_contacts(state["search_results"]),
             'time_range': self._extract_time_range(state["search_results"]),
-            'faithfulness_score': faith_score  # NEW
+            'faithfulness_score': faith_score
         }
-        
+
         return {
-            "answer": answer,
+            "answer": answer.strip(),
             "metadata": metadata
         }
+
     
     def _extract_contacts(self, search_results: List[Dict]) -> List[str]:
         """Extract unique contacts from search results"""
@@ -340,43 +330,43 @@ class WhatsAppRAGAgent:
         
         # ✅ EXPANDED: Comprehensive metadata/analytics detection
         analytics_keywords = [
-            # Data structure queries
-            'chat_type', 'chat type', 'chat types', 'message type', 'message types',
-            'type of chat', 'types of message', 'kind of chat', 'category',
+            # # Data structure queries
+            # 'chat_type', 'chat type', 'chat types', 'message type', 'message types',
+            # 'type of chat', 'types of message', 'kind of chat', 'category',
             
-            # Count/Statistics queries
-            'how many', 'count', 'total', 'number of', 'amount of',
-            'statistics', 'stats', 'overview', 'summary', 'breakdown',
+            # # Count/Statistics queries
+            #  'count', 'total', 'number of', 'amount of',
+            # 'statistics', 'stats', 'overview', 'breakdown',
             
-            # Ranking/Comparison queries
-            'most', 'top', 'highest', 'least', 'lowest', 'bottom',
-            'active', 'popular', 'frequent', 'common', 'rare',
-            'compare', 'comparison', 'versus', 'vs', 'difference between',
+            # # Ranking/Comparison queries
+            # 'most', 'top', 'highest', 'least', 'lowest', 'bottom',
+            # 'active', 'popular', 'frequent', 'common', 'rare',
+            # 'compare', 'comparison', 'versus', 'vs', 'difference between',
             
-            # Contact/People queries
-            'unique contacts', 'all contacts', 'list contacts', 'contacts',
-            'participants', 'members', 'people', 
+            # # Contact/People queries
+            # 'unique contacts', 'all contacts', 'list contacts', 'contacts',
+            # 'participants', 
             
-            # Temporal/Date queries
-            'date range', 'time range', 'when', 'first message', 'last message',
-            'recent', 'old', 'duration', 'period', 'timeframe',
+            # # Temporal/Date queries
+            # 'date range', 'time range', 'when', 'first message', 'last message',
+            #  'period', 'timeframe',
             
-            # Aggregation queries
-            'average', 'mean', 'median', 'sum', 'percentage', 'percent',
-            'ratio', 'proportion', 'distribution',
+            # # Aggregation queries
+            # 'average', 'mean', 'median', 'sum', 'percentage', 'percent',
+            # 'ratio', 'proportion', 'distribution',
             
             
-            # Message content type queries
-            'media', 'image', 'video', 'audio', 'document',
-            'text message', 'link', 'url',
+            # # Message content type queries
+            # 'media', 'image', 'video', 'audio', 'document',
+            # 'text message', 'link', 'url',
             
-            # Analytics terms
-            'analytics', 'report', 'insights', 'metrics', 'data',
-            'analyze', 'analysis', 'pattern', 'trend',
+            # # Analytics terms
+            # 'analytics', 'report', 'insights', 'metrics', 'data',
+            # 'analyze', 'analysis', 'pattern', 'trend',
             
-            # List/Enumeration queries
-            'list all', 'show all', 'what are', 'which are',
-            'enumerate', 'display all',
+            # # List/Enumeration queries
+            # 'list all', 'show all',
+            # 'enumerate', 'display all',
             
             
         ]

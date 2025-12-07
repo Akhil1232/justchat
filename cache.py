@@ -7,14 +7,18 @@ from typing import Optional, List
 class RAGCache:
     """Simple file-based cache"""
     
-    def __init__(self, cache_dir: str = './cache'):
-        self.cache_dir = Path(cache_dir)
-        self.embedding_dir = self.cache_dir / 'embeddings'
-        self.query_dir = self.cache_dir / 'queries'
-        
-        self.cache_dir.mkdir(exist_ok=True)
-        self.embedding_dir.mkdir(exist_ok=True)
-        self.query_dir.mkdir(exist_ok=True)
+    def __init__(self, cache_dir: Optional[str] = None):
+        # Default to a safe, writable folder in the user's home directory
+        default_path = Path.home() / "justchat_cache"
+        self.cache_dir = Path(cache_dir or default_path)
+        self.embedding_dir = self.cache_dir / "embeddings"
+        self.query_dir = self.cache_dir / "queries"
+
+        # Create directories safely
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        self.embedding_dir.mkdir(parents=True, exist_ok=True)
+        self.query_dir.mkdir(parents=True, exist_ok=True)
+
     
     def _hash(self, text: str) -> str:
         return hashlib.md5(text.encode()).hexdigest()
